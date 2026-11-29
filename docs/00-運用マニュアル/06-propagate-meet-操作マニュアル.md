@@ -276,7 +276,7 @@ URL は `/hearing/view?invite=…` で、**お客様の招待URL（`/hearing?inv
 管理画面で顧客を探す検索欄（アポ予約カレンダー・予約管理・契約者デモ提案・台帳・欠席者・お礼コール・無料デモサイト・既存客クロスセル・商談FB・問い合わせ・CVR・サイアポ・除外リスト）は、次の 2 点が変わりました。制作進行アプリへ移ったヒアリング回答一覧（`https://seisakushinko2.vercel.app/admin/hearing/answers`）のキーワード欄も、同じ動きです。
 
 - **打つとすぐ結果が出る** — 検索ボタンや Enter を押さなくても、打ち終わって 0.3 秒ほどで一覧が変わります。日本語の変換中は動きません。ボタン・Enter も今までどおり効きます
-- **kintone のレコード番号でも引ける** — 数字だけを入れると、kintone 番号の前方一致で出ます（「235」で #235・#2350・#23531 が出て、途中に含むだけの番号は出ません）。「#23531」の # や全角の数字はそのまま入れて構いません。0 始まりの数字は電話番号として扱います。除外リストはメールだけで、番号では引けません
+- **kintone のレコード番号でも引ける** — 数字だけを入れると、kintone 番号の前方一致で出ます（「235」で #235・#2350・#23531 が出て、途中に含むだけの番号は出ません）。「#23531」の # や全角の数字はそのまま入れて構いません。0 始まりの数字は電話番号として扱います。除外リストはメールでも電話番号でも引けます
 
 注意点
 
@@ -600,16 +600,34 @@ CVR・不在の各行の架電記録は、`M/D HH:mm`（JST）で分まで出て
 
 メールが無効で戻ってきた（`bounce_hard` / `bounce_repeat`）だけの人は、追客リスト（欠席者の架電一覧 `/admin/no-show`・再アポ架電など）に**残ります。** メールだけ送りません。アドレスの打ち間違いは、架電の人が電話で聞いて kintone を直せば、直したアドレスに普通に届きます。
 
-- **配信停止を自分で申し込んだ人（unsubscribe）は、電話もしません。** 従来どおりリストから外れます。ng / legal / manual も外れます
-- 反映は、毎朝のリスト生成以降です（それまでは、確定メールが1通戻っただけで架電一覧から消えていました）
+- **配信停止を自分で申し込んだ人（unsubscribe）と、ng / legal / manual（除外リストに手で入れた人など）には、電話もしません。** ただし、架電一覧から外れるかどうかと、外れる時期は、画面ごとに違います
+  - 欠席者の架電一覧（`/admin/no-show`）: 翌朝のリスト生成から外れます
+  - CVR の架電一覧（`/admin/cvr`）: 画面を開くたびに外れます。メールか電話番号のどちらかが一致すれば外れます
+  - お礼コール（`/admin/thank-you`）と予約詳細からの架電: 外れません。確定予約のある方への商談の連絡のためです
+- バウンスだけの人を残す動きの反映は、毎朝のリスト生成以降です（それまでは、確定メールが1通戻っただけで架電一覧から消えていました）
 
 ### 問い合わせ自動返信メール（お礼メール）の送信エラー・不達（2026-10-13〜）
 
-CVごとに、送信済み / 送信エラー / 不達 / 再送済み が記録されます。**送信エラーと hard bounce** のとき、コールスタッフのチャンネルに「お客様名・電話・エラーのアドレス・入力ミスの疑いなら正しい候補」が出ます（soft bounce は出しません。予約メールの不達は、従来どおり担当営業へ）。
+CVごとに、送信済み / 送信エラー / 不達 / 再送済み が記録されます。**送信エラーと hard bounce** のとき、コールスタッフのチャンネルに「お客様名・電話・エラーのアドレス・入力ミスの疑いなら正しい候補」が出ます（soft bounce は出しません。予約メールの不達は次の節）。
 
 - 呼ばれるのは**コールスタッフ本人**（水谷さん・菅さん）です。営業リーダーは呼びません（2026-10-26〜）。通知先は暫定です
 - `/admin/cvr` の行に「自動返信メール: …」が出て、送信エラー / 不達の行だけ「メール修正・再送」が出ます
 - 入力欄の初期値は**推測の候補**です。**電話で本人確認して、スタッフが押すまで送りません。** 修正先が配信停止リストにあれば、理由を出して送りません。再送できたら連絡用アドレスも更新します
+
+### 予約メールの不達は、架電されるまでコールスタッフを呼び直す（2026-11-18〜）
+
+予約メールが届かなかったとき（「🚨 予約メールが届いていません」）も、名指しするのは**コールスタッフ**です。架電の記録が付くまで出し直します。
+
+- 予約の前日までは **1時間ごと**（JST 9:00〜19:59）、予約の当日は **10分ごと**（JST 9:00 から開始まで）
+- 止まるのは、そのお客様への架電の記録（通電・**不通も**）が付いたとき、宛先を直すなどで不達の宛先が無くなったとき、`/admin/alerts` で「対応済み」にしたときです
+- 不達になったアドレスには、そのあとの予約メールを送りません
+
+### 架電画面から Zoom Phone で発信する（2026-11-26〜）
+
+「問い合わせ・CVR」（`/admin/cvr`）「欠席者」（`/admin/no-show`）「お礼コール」の電話番号の横に「**Zoom Phoneで発信**」が出ます。押すと PC の Zoom Workplace が開いて、その番号に発信します。
+
+- 問い合わせ・CVR と欠席者では、押すとカードが「架電中」になります。終わったら今までどおり「通電 / 不通」で記録します
+- 架電不要のカードや、発信先を特定できない番号には出ません
 
 ### 架電カードの電話番号を押すと QR コード（2026-10-22〜）
 
@@ -637,6 +655,10 @@ Chatwork 広告の写しシートに入ったリードは、#サブad-アポ通�
 これは**営業が管理画面で操作する話**です。顧客から「配信を止めてほしい」と言われたときの案内文ではありません。
 
 「メール配信」→「除外リスト」（`/admin/exclusions`）に登録します。ここに載っている宛先は、一斉送信（SES）も追客メール（Gmail）も、**投入時と送信直前の二重チェック**で除外されます。
+
+架電の一覧からも外れます。外れる画面と時期は「メールが戻ってきただけの人は、追客リストから外れない」の節を見てください（CVR の架電一覧は開くたびに、欠席者の架電一覧は翌朝から）。
+
+**電話番号も登録できます**。メールの無い方や、電話で「かけないで」と言われた方に使います。0 から始まる 10〜11 桁の国内の番号だけを登録できます。1 行にメールと電話番号の両方があれば、両方を登録します。
 
 **手動で登録したものだけがこの画面から解除できます。** 顧客本人が配信停止したもの、バウンス・苦情で自動登録されたものは解除できません。法務と到達率のリスクがあるため、意図的にそうしています。
 
@@ -695,7 +717,7 @@ SES 便（掘り起こし追客・一斉送信。各リストの先頭2通を除
 
 月ごとに規則を切り替えるので、**過去月の数字は再計算しても変わりません。**
 
-- **スマートSEO は 8:2 分配**（2026-10契約分から）: スマートSEO と SEO オプションの報酬を、SEO 担当80% : その顧客のサブスクWEB 担当20% に分けます（例：11,952円 → 9,562 / 2,390円。端数は SEO 担当）
+- **スマートSEO は 8:2 分配**（2026-10契約分から）: kintone のリード経路が「**追加受注（クロスセル提案/デモデザイン提案時）**」のスマートSEO と SEO オプションだけ、報酬を SEO 担当80% : その顧客のサブスクWEB 担当20% に分けます（例：11,952円 → 9,562 / 2,390円。端数は SEO 担当）。**それ以外の経路（初回アポ時クロスセル・SNS広告・YouTube・PA・既存顧客・未記入など）は SEO 担当に100%**です（2026-11-24〜。10・11月の未締めの月にも効きます）
 - サブスクWEB 担当は、kintone の「サブスクWEBレコード番号」が指すレコードの担当で引きます。番号が無い・担当が空なら、パートナー名（サイト名）の名寄せ（全角半角・空白・末尾の ②/2 を無視。同名のサブスクWEB が J/A で担当が1通りに決まるときだけ）で引きます
 - **引けない場合は SEO 担当に100%払い**、画面に「SEO のパートナー未特定 N 件」と出ます（kintone の番号を直すと8:2になります）。パートナーが SEO 担当本人なら100%、パートナーが複数なら20%を等分、SEO 担当が2人以上のレコードは従来どおり各人満額です（画面に件数が出ます）
 - **パートナー側の取り分は報酬だけ**で、受注件数・成約率・サービス別件数には数えません
@@ -801,6 +823,7 @@ SES 便（掘り起こし追客・一斉送信。各リストの先頭2通を除
 
 - ✅ `https://propagate-meet.com/manage` を送る
 - 🚫 `https://propagate-meet.com/book` は送らない（kintone 側で不具合が起きます）
+- ⚠️ 初回アポで、**お客様自身の日程変更と取消が合わせて4回**になったお客様は、`/book` と `/manage` で予約・日程変更ができず、「担当よりお電話で日程をご案内します」と出ます（2026-11-21〜）。営業が管理画面から予約を入れてください。キャンセルはお客様もできます。欠席者の架電一覧（`/admin/no-show`）に「変更・取消4回」の印付きで並びます
 
 #### 空き枠が実際より多く見える / 予定があるのに枠が出る
 
@@ -984,30 +1007,22 @@ Google ドライブ上のファイル名が会議コード名のままになっ�
 
 #### デモ提案の招待メールはいつ送られるか（送信解禁日 = 請求開始月の前月25日）
 
-招待は**営業が送るものではなく、制作進行シートを見ている自動処理が送っています**。
+招待は営業が送るものではなく、自動で送られます。**2026-11-19 から、日程調整メールとその催促を送るのは制作進行アプリ**です（2026-10-09〜11-18 は Meet、それより前は制作進行シートの GAS）。お客様が開く予約ページ（招待リンク）は今までどおり Meet のものです。
 
-1. 制作進行シートの **M列が「デモサイト制作中」**になった行が対象です（毎時のバッチと、シート編集時に判定）
+1. 制作進行の状態が**「デモサイト制作中」**になった案件が対象です
 2. ただし**すぐには送りません**。送信解禁日 = **請求開始月の「前月25日」**です
    - 例: 請求開始が9月 → **8月25日**以降に送信。請求開始が1月 → 前年12月25日以降
-   - 解禁日より前は「デモ提案ログ」タブに `hold_before_send_window` と記録して保留し、**解禁日を過ぎた最初の毎時バッチが自動で送ります**
+   - 解禁日より前は保留し、**解禁日を過ぎたら自動で送ります**
 3. 当月・翌月など請求開始が近い案件は解禁日がすでに過去なので、その場で送られます
 
 「まだ送られていない」と思ったら、まず**請求開始月**を見てください。25日前なら仕様どおりです。
 
-#### 招待が出ないまま止まっている理由（デモ提案ログの status）
+#### 招待が出ないまま止まっているとき
 
-保留・見送りは全部「デモ提案ログ」タブに理由が残り、Slack にも出ます。よくあるのは次のとおりです。
+送れない理由（請求開始月が空・受注が J でない・フェーズ期限が空・顧客メールが空・担当を決められない・担当のシフトや空き枠が無い など）があるときは、**制作進行アプリが Slack で知らせます**（2026-11-25〜。それまでは Meet が回答通知のスレッドで受注担当を名指ししていました）。入力が揃えば自動で送られます。
 
-| ログの status | 意味 | 直し方 |
-|---|---|---|
-| `hold_before_send_window` | 請求開始月の前月25日より前 | **正常。**解禁日に自動で送られます |
-| `hold_phase_deadline` | T列（フェーズ期限）が空 | T列を入れると次の毎時バッチで再試行 |
-| `hold_billing_start_month` | 請求開始月が kintone・シートとも空 | kintone の開始月を入れる |
-| `hold_contract_status` | kintone が受注（J）になっていない | 受注確定後に再試行されます |
-| `skipped_manual_date_set` | kintone のデモデザ提案日（日付_11）がすでに入っている | **正常。**手動で提案済みの案件は対象外 |
-| 営業共有事項による見送り | AF列に「デモ日提案済み」等の記載がある | 提案済みなら kintone の日付_11 を入れる。まだなら「デモ提案ログ」の該当行を削除すると次の毎時バッチで発行 |
-| `hold_staff_match` / `hold_staff_ambiguous` | 担当営業の名前が営業名簿と突き合わせられない | 名簿側の登録をエンジニアに依頼 |
-| `hold_email` | kintone のメール欄が空 | メールを入れる |
+- kintone のデモデザ提案日（日付_11）がすでに入っている案件は、手動で提案済みとして送りません（正常）
+- 旧制作進行シートの「デモ提案ログ」タブの status（`hold_before_send_window` など）は、2026-10-09 以降は使っていません
 
 #### 顧客が選べる最短の日はいつか（請求開始月1日＋5営業日）
 
@@ -1019,21 +1034,24 @@ Google ドライブ上のファイル名が会議コード名のままになっ�
 - フェーズ期限が分からない招待だけ **招待発行日＋5営業日**
 
 つまり「請求開始月に入ってすぐ」は選べません。**デモサイトを作る時間を確保するための下限**です。
-（2026-10-28〜、制作フェーズ期限（T列）の下限は「翌営業日以降」に変わりました。次の「日程調整メールは Meet が送る」を見てください。）
+（2026-10-28〜、制作フェーズ期限（T列）の下限は「翌営業日以降」に変わりました。次の「日程調整メール」の節を見てください。）
 サイトが早く仕上がって前倒ししたい場合は、**営業から手動でアプローチ**してください（コード側の下限は緩めません）。
 
 顧客ページに出るのは**予約可能日から14日ぶん**だけで、**デモは30分枠**です。
 
-#### 予約が入らないときの催促メール（+3日 / +7日 / +14日）
+#### 予約が入らないときの催促メール（+3日 / +7日 / +14日 / +21日、その後は7日ごと）
 
-招待を送ったのに予約が入らないと、**招待を送った日から3日後・7日後・14日後の朝9時**に催促が飛びます。**3通で打ち切り**です。
+招待を送ったのに予約が入らないと、**招待を送った日から3日後・7日後・14日後・21日後、その後は7日ごと（28日後・35日後…）の朝9時**に催促が飛びます（2026-11-25〜。それまでは21日後までの4通。送るのは制作進行アプリ）。**予約が入るまで続きます。** 21日後の催促のあとも予約が無い招待は、営業が電話で確認します。
 
-止まる条件は次の4つです。
+止まる条件は次のとおりです。
 
 - 予約が入った
 - 招待をキャンセルした
-- 招待が失効した
 - **kintone の「デモデザ提案日」（日付_11）が入った**
+- kintone のデモ結果が「実施」になった
+- 制作進行が「デモサイト提出済み」以降に進んだ
+
+招待に有効期限はありません（2026-11-14〜。古い招待のリンクからも予約できます）。
 
 ⚠️ **管理画面から手入力でデモ商談を入れても、招待は「招待中」のまま残ります。**
 日付_11 を入れないと、**すでに会ったお客様に催促が飛び続けます**（実際に商談当日と2週間後に催促が飛んだ事故があります）。手入力したら日付_11 を必ず埋めてください。
@@ -1044,9 +1062,9 @@ Google ドライブ上のファイル名が会議コード名のままになっ�
 - **Google Meet の URL は予約が作られた時点で発行**され、確認メールに入ります
 - 管理画面から手入力した予約は**書き戻されません**。kintone 側も手で入れてください
 
-#### 日程調整メール（「【日程のご案内】」）は Meet が送る（2026-10-09〜）
+#### 日程調整メール（「【日程のご案内】」）は制作進行アプリが送る（2026-11-19〜）
 
-それまでは制作進行シートの GAS が送っていました。いまは Meet が送ります。
+2026-10-09〜11-18 は Meet、それより前は制作進行シートの GAS が送っていました。いまは制作進行アプリが送ります。招待リンク（予約ページ）で選べる日の決まりは次のとおりです。
 
 - **起点**: ヒアリング回答が制作進行に転記されて、状態が「デモサイト制作中」になった時です。送信は請求開始月の前月25日からです
 - **予約できる最初の日 = 制作進行 T列（フェーズ期限日）の翌営業日以降**（ヒアリング受領日の翌日から5営業日目。状態が「デモサイト制作完了」「ディレクターチェック完了」でも同じ。2026-10-28〜）。ただし**請求開始月の1日＋5営業日**より前にはなりません
@@ -1056,7 +1074,7 @@ Google ドライブ上のファイル名が会議コード名のままになっ�
 #### 日程調整メールが送れないとき・送らない案件
 
 - 送れない理由（請求開始月が空・受注が J でない・T列が空・顧客メールが空・担当を台帳で決められない）は毎時判定し直し、**入力が揃った次の1時間以内に自動で送ります**（エンジニアに再送を頼まなくてよい）
-- 3日以上止まると、受注担当を回答通知のスレッドで1回名指しします。**一度でも止まった案件をあとで送ったときは**、止まっていた日数に関わらず、スレッドで「送った」と止まっていた理由を名指しで知らせます（送った1通の Desk のチケットも添えます。7日以上止まっていたときは「手作業で提案済みなら顧客へ一言」も添えます）
+- 止まっている・遅れて送った・空き枠が無い・担当のシフトが無いときの Slack の知らせは、**制作進行アプリが出します**（2026-11-25〜。それまでは Meet が回答通知のスレッドで受注担当を名指ししていました）
 - **送らない案件**: kintone のデモ提案日（日付_11）が入っている / 制作進行 AF列に「提案済み」等の記載 / 台帳に【デモ】実施あり / 担当がデモ提案を一時停止中
 - 【デモ】実施ありで数えるのは、**kintone の J確定日（日付_2）の翌日以降**のデモだけです（2026-10-21〜）。契約前の無料デモ、契約当日の商談、同じお客様の前の商談のデモでは止めません。J確定日が空なら、レコードの作成日時以降です。毎朝の「デモアポ日が未設定」の通知も同じ数え方です
 - **無料デモサイトを本制作に流用する案件（kintone「無料デモサイト使用」）にも送ります**（2026-10-21〜。新規受注者はクロスセルのため100%デモアポを実施します）。手動で発行する画面も、流用案件を断りません
@@ -1113,18 +1131,17 @@ Google ドライブ上のファイル名が会議コード名のままになっ�
 - 読み直しに失敗する、制作進行に繋がらない、案件が見つからないときは「確認できません」と出ます。もう一度「更新」を押せます（予約詳細は開けます）
 - 無料デモサイトの予約など、提案の行が無い予約には出ません
 
-#### デモの予約が終わると、制作進行シートが自動で「デモサイト提出済み」になる（2026-10-07〜）
+#### デモの予約が終わると、制作進行が自動で「デモサイト提出済み」になる（2026-10-07〜）
 
-契約者のデモ提案の予約（招待リンクから入ったもの・管理画面で入れたもの、どちらも）が**終了時刻を過ぎると、10分以内に**制作進行シートの M列が「デモサイトディレクターチェック完了」→「**デモサイト提出済み**」に変わり、T列（期限）に**終了日の3営業日後**が入ります。
+契約者のデモ提案の予約（招待リンクから入ったもの・管理画面で入れたもの、どちらも）が**終了時刻を過ぎると**、制作進行の状態が「デモサイトディレクターチェック完了」→「**デモサイト提出済み**」に変わり、期限に**終了日の3営業日後**が入ります。
 
-- 判断に使うのは**カレンダーの予約**です。kintone の「デモデザ提案日」は使いません（以前は提案日を見ていたため、デモの当日0時にアポ前で顧客ボールになっていました）
+- **2026-11-19 から、この状態を進めるのは制作進行アプリ自身**です（Meet の予約の終わりを読んで進めます）。2026-10-23〜11-18 は Meet が10分おきに、それより前は制作進行 GAS が進めていました
+- 判断に使うのは**カレンダーの予約**です。kintone の「デモデザ提案日」は使いません
 - 無料デモサイトの予約・契約前（受注J以外）の案件は対象外です
-- 変更は「自動ステータス更新ログ」タブ（ルールB）と #制作進行エラーログ に残ります
-- 2026-10-23に制作進行がアプリになってからは、Meet が10分おきに、直近120分に終わった予約の案件を、制作進行アプリで「デモサイトディレクターチェック完了」→「デモサイト提出済み」に進めます（それまでは制作進行 GAS がこの判断をしていました）
 
 ⚠️ **デモを欠席されたら、予約の終了時刻までにカレンダーで予約を「キャンセル」か「リスケ」してください。**
 終了時刻を過ぎても予約が確定のままだと、実施したものとして「デモサイト提出済み」に進みます。
-間に合わず進んでしまったときは、M列を手で「デモサイトディレクターチェック完了」に戻してください（一度戻せば、自動で再び進むことはありません）。
+間に合わず進んでしまったときは、制作進行アプリの案件画面の「編集」タブで状態を「デモサイトディレクターチェック完了」に戻してください。
 リスケで新しい予約を入れた場合は、古い予約が残っていても進みません。新しい予約が終わった時点で進みます。
 
 ---
@@ -1174,11 +1191,11 @@ Google ドライブ上のファイル名が会議コード名のままになっ�
 |---|---|---|
 | 予約が成立した直後 | 予約確認メール | 全予約（承認済みの文面があるときだけ） |
 | **予約時刻の24時間前** | 前日リマインド | 全予約（2026-10-13〜）。20:00のアポなら前日20:00。24時間を切ってから入った予約には出ません |
-| **当日9:00** | 当日リマインド | 全予約。9:00より前に始まる予約には出ません |
+| **当日9:00** | 当日リマインド | 全予約。**9:00 以前に始まる予約は開始の1時間前**に送ります（2026-11-19〜。9:00 開始なら 8:00） |
 | **開始の1時間前** | リマインド | 全予約 |
 | 商談の終了後 | 御礼メール | 全予約。**1件につき1回だけ** |
 
-リマインドは**全商材共通で上の3通**です（2026-10-13〜・営業リーダー決定）。それまでの「前日16:00の一斉送信」「土日祝の前営業日への前倒し」「サブスクWEB無料相談だけの2時間前の最終案内」「商談前ナーチャリング（ステップメール）」は**やめました**。
+リマインドは**全商材共通で上の3通**です（2026-10-13〜・営業リーダー決定）。ただし**サブスクAd・無料CPA診断の初回アポの1時間前リマインドは、サブスクAd 版の文面**です（2026-11-18〜）。1回目で送れなかったリマインドは、後の回で拾い直します（2026-11-19〜）。それまでの「前日16:00の一斉送信」「土日祝の前営業日への前倒し」「サブスクWEB無料相談だけの2時間前の最終案内」「商談前ナーチャリング（ステップメール）」は**やめました**。
 
 前日リマインドの文面は、**スマートSEO・サブスクAd・集客エージェントの初回アポは商材ごとの文面**（2026-10-14〜）です。サブスクWEBを含む予約・デモ・再アポは共通の文面です。無料CPA診断の予約は、サブスクAd の文面になります。
 
@@ -1189,7 +1206,7 @@ Google ドライブ上のファイル名が会議コード名のままになっ�
 
 契約済みの方向けの連絡と、商談の進行に要る連絡は、**配信停止（unsubscribe）と不達（バウンス）の宛先にも送ります**。ヒアリングフォームの案内（自動・制作進行アプリの画面の「招待を送る」）、ヒアリング未回答の催促、契約済みデモ提案の日程調整の催促、資料請求・問い合わせの自動返信、CVメールの再送、アポの前日・当日・1時間前、電話相談の当日案内、面談後のお礼、不在の入室リンクです。
 
-- **ng / legal / manual の宛先には送りません**
+- **2026-11-26 から、ng / legal / manual の宛先にも送ります**（契約・商談に関する連絡のため。それまではこの3つの宛先には送りませんでした）
 - キャンペーン・追客・一斉送信は、従来どおり配信停止の宛先に送りません
 - きっかけは、iCloud の誤った不達判定で、ヒアリングフォームが契約者に10日以上届かなかったことです
 
@@ -1507,7 +1524,7 @@ kintone 商談で**サブスクWEB制作の受注ステータスが A に変わ�
 
 2026-11-04から、作るのも知らせるのも営業教育アプリ（sales-coaching）がやります。文面は福濵さんの2通を型にした定型文で、お客様ごとに変わるのは「検討のしかたの一句・提案の要点・デモサイトの段落を入れるか」の3か所だけです（文字起こしから AI が選びます）。
 
-- **A・J（受注）・B（個人追客）・初回アポ欠席・配信停止の宛先・予約リンクの無い担当には作りません**
+- **作るのは、kintone のヨミが B・C の商談だけ**です（2026-11-19〜）。どれかの商材が A・J（受注）・初回アポ欠席なら作りません。ヨミが空の商談、配信停止の宛先、予約リンクの無い担当にも作りません
 - Desk では「AI返信案」ではなく**下書き**として返信欄に入ります。採用を押さずにそのまま直して送れます。送らないなら「下書きを破棄」を押します
 - #sales-アポ結果報告 に **「@担当営業 自動メール確認お願いします」** と Desk へのリンクが出て、本文と確認の観点は、そのスレッドに出ます
 - 止めるのは営業教育アプリ側の設定です。エンジニアに依頼してください
@@ -1568,7 +1585,7 @@ GAS から移設しました。kintone アプリ6を読むだけで、書き込�
 | kintone フィールド | 意味 | コード上の名前 | 定義場所 |
 |---|---|---|---|
 | `チェックボックス` | 電話アポ有無 (チェックボックス)。ビューの絞り込み条件③。 / 電話アポ有無 (チェックボックス) | KINTONE_PHONE_APPT_FIELD, phoneAppt, phoneApo, PHONE_APPOINTMENT_FIELD | src/core/appointment-ops.ts, src/core/kintone-app6.ts |
-| `ドロップダウン_0` | リード経路 (kintone フィールドコード)。 / リード経路 (ドロップダウン)。何がきっかけで来た商談か / リード経路のフィールドコード (必須・DROP_DOWN) | route, LEAD_ROUTE_FIELD, leadRoute, KINTONE_LEAD_ROUTE_FIELD | src/core/booking/smart-seo-record.ts, src/core/seo-funnel.ts |
+| `ドロップダウン_0` | リード経路。8:2 に分けるのは、スマートSEO のリード経路がデモクロスセルの受注だけ (R-0815) / リード経路 (kintone フィールドコード)。 / リード経路 (ドロップダウン)。何がきっかけで来た商談か / リード経路のフィールドコード (必須・DROP_DOWN) | route, leadRoute, LEAD_ROUTE_FIELD, KINTONE_LEAD_ROUTE_FIELD | src/core/booking/smart-seo-record.ts, src/core/sales-payroll/extract.ts |
 | `ドロップダウン_12` | — | firstAppoStatusDropdownField | src/infrastructure/kintone/cross-sell-reader.ts |
 | `ドロップダウン_14` | デモ結果。選択肢は 欠席 / 実施 / キャンセル / ミスマッチ（再アポ） / リスケ。 | demoResult | src/core/booking/smart-seo-record.ts, src/infrastructure/kintone/demo-close-rate-reader.ts |
 | `ドロップダウン_3` | 検討理由 (選択式)。同名の ドロップダウン_16 は使わない / 検討理由 (ドロップダウン)。営業が商談後に手で選んだ一次情報 | considerReason | src/core/deal-report/fields.ts, src/core/kintone-app6.ts |
@@ -1578,11 +1595,11 @@ GAS から移設しました。kintone アプリ6を読むだけで、書き込�
 | `開始月_1` | 契約月(契約予定月/サブスクWEB) (NUMBER・YYMM。予約時に Meet がアポ日の当月を予定月として入れている) | contractMonthField, contractMonth, swMonth, month | src/app/admin/sales-dashboard/_legacy/services.ts, src/core/contract-thanks/thanks.ts |
 | `開始月_10` | — | agentMonth, contractMonth, month | src/core/sales-payroll/extract.ts, src/infrastructure/kintone/booking-record-mapper.ts |
 | `開始月_3` | オプション (CR制作) と EC の契約月 (どちらも同じ欄)。粗い候補で、商品の絞り込みと開始月は core/extract が決める | optionMonth, contractMonth, month | src/core/sales-payroll/extract.ts, src/infrastructure/kintone/booking-record-mapper.ts |
-| `開始月_6` | — | contractMonthField, adMonth, contractMonth, month | src/app/admin/sales-dashboard/_legacy/services.ts, src/core/sales-dashboard/services.ts |
+| `開始月_6` | 契約月(契約予定月/サブスクAd)。採用Ad の受注もこの欄に契約月を入れる (R-0854) | contractMonthField, adMonth, contractMonth, month | src/app/admin/sales-dashboard/_legacy/services.ts, src/core/sales-dashboard/services.ts |
 | `開始月_8` | 契約月(契約予定月/スマートSEO)。J・JA はこの軸で数える (NUMBER なので値は "2608")。 | contractMonthField, ssMonth, contractMonth, ssContractMonthField, month, CONTRACT_MONTH_FIELD | src/app/admin/sales-dashboard/_legacy/services.ts, src/core/sales-dashboard/services.ts |
 | `日付_0` | 初回アポイント日 (DATE)。受注時の契約月の既定 (= この月) と、予約時の予定月の再計算に使う / 日付_0 初回アポイント日 / 初回アポイント日。日時変更/再アポで上書きされる「現在のアポ日」(初回限定ではない) / 日付_0 アポ予定日。ラベルは「初回アポイント日」だがリスケで上書きされる「現在のアポ日」 / 初回アポイント日 (日付_0) のフィールドコード (env `KINTONE_FIRST_APPT_DATE_FIELD` で差替可)。 / kintone `日付_0` 初回アポ日。成約率の分母と推移グラフのアポ面に使う。 | KINTONE_FIRST_APPT_DATE_FIELD, firstDate, DEAL_APPOINTMENT_DATE_FIELD, firstApptDate, KINTONE_APPOINTMENT_DATE_FIELD, apoDate, firstAppoField, FIRST_APPOINTMENT_DATE_FIELD, FIRST_APPO_FIELD, APPOINTMENT_FIELD, FIRST_APPOINTMENT_FIELD | src/core/appointment-ops.ts, src/core/booking/smart-seo-record.ts |
-| `日付_11` | デモデザ提案日 (デモクロスセル行の予約・実施の軸)。クロスセル表と同じフィールド。 | proposalDate, demoProposedField, DEMO_PROPOSED_FIELD | src/core/booking/smart-seo-record.ts, src/infrastructure/kintone/cross-sell-reader.ts |
-| `日付_2` | 日付_2 Ｊ確定日 | jConfirmedOn, jConfirmedField, jConfirmed, J_CONFIRMED_FIELD | src/core/deal-milestone/dates.ts, src/core/sales-payroll/extract.ts |
+| `日付_11` | デモデザ提案日。入っていれば営業が日程を決めている / デモデザ提案日 (デモクロスセル行の予約・実施の軸)。クロスセル表と同じフィールド。 | proposalDate, demoProposedField, DEMO_DATE_FIELD, DEMO_PROPOSED_FIELD | src/core/booking/smart-seo-record.ts, src/infrastructure/kintone/cross-sell-reader.ts |
+| `日付_2` | J確定日 (日付_2)。A を飛ばして J になった商談の古さの判定に使う / 日付_2 Ｊ確定日 | jConfirmedOn, jConfirmedField, jConfirmed, J_CONFIRMED_FIELD | src/core/contract-thanks/thanks.ts, src/core/deal-milestone/dates.ts |
 | `日付_5` | 日付_5 結論確認予定日 / 結論確認予定日 (日付)。追客メールの送付タイミングの起点でもある | conclusionCheckOn, conclusionCheckDate, concludeDate, conclusionDateField | src/core/deal-milestone/dates.ts, src/core/kintone-app6.ts |
 | `日付_6` | A確定日 (日付_6)。ADR 0030 の DEAL_MILESTONE_DATE_FIELDS.aConfirmedOn と同じ欄 / 日付_6 A確定日 | aConfirmedOn, aConfirmedField, aConfirmed | src/core/contract-thanks/thanks.ts, src/core/deal-milestone/dates.ts |
 | `複数選択_13` | クロスセル提案サービス（デモデザイン提案）。「受注済み（スマートSEO）」の印を持つ複数選択。 | demoProposalServicesField, DEMO_PROPOSAL_SERVICES_FIELD | src/infrastructure/kintone/cross-sell-reader.ts, src/infrastructure/kintone/seo-funnel-reader.ts |
@@ -1590,6 +1607,7 @@ GAS から移設しました。kintone アプリ6を読むだけで、書き込�
 | `複数選択_4` | kintone `複数選択_4` サブスクAd の契約プラン (MULTI_SELECT)。選択値すべての月額を合算して契約金額にする。Ad の報酬もこの金額から出る (契約金額 × 4 ヶ月 × 10%)。 | AD_PLAN_FIELD | src/lib/sales-payroll/build.ts |
 | `複数選択_8` | — | yomi | src/core/booking/smart-seo-record.ts, src/infrastructure/kintone/related-smart-seo-reader.ts |
 | `文字列__1行_` | パートナー名（サイト名）= 投稿の 2 行目に出す顧客名 / 企業名。ラベルは「パートナー名（サイト名）」だが値は顧客企業名 (株式会社… 等) / パートナー名（サイト名）= 顧客企業名。予約の company_name との照合に使う。 / 名寄せ検索で `like` に使う SEO パートナー名の field。 | name, company, DEAL_COMPANY_FIELD, companyName, partnerName, project, companyNameField, partnerNameField, PARTNER_NAME_FIELD, COMPANY_FIELD, partner | src/core/booking/smart-seo-record.ts, src/core/contract-thanks/thanks.ts |
+| `文字列__1行__0` | kintone「紹介元（リード経路が既存顧客等）」のフィールドコード | KINTONE_REFERRER_FIELD | src/infrastructure/kintone/booking-record-mapper.ts |
 | `文字列__1行__1` | 先方氏名。宛名に使う (空なら「ご担当者様」) / 先方氏名 (文字列1行) | customerName, person, contactName, customerNameField | src/core/booking/smart-seo-record.ts, src/core/contract-thanks/thanks.ts |
 | `文字列__1行__10` | オチ理由（詳細） (1 行) | lostDetail | src/core/deal-report/fields.ts |
 | `文字列__1行__11` | — | service | src/core/booking/smart-seo-record.ts |
@@ -1597,13 +1615,14 @@ GAS から移設しました。kintone アプリ6を読むだけで、書き込�
 | `文字列__1行__23` | 宛先。連絡用アドレス → 登録メールアドレスの順 (core/send-email) / 連絡用アドレス (原文。カンマ区切り複数可)。宛先は core/send-email で決める / 連絡用アドレス。記入があれば送信先として登録メールより優先する | contactEmail, emailContact | src/core/contract-thanks/thanks.ts, src/core/hearing-issue.ts |
 | `文字列__1行__24` | — | emailBilling | src/infrastructure/kintone/subweb-cross-sell-reader.ts |
 | `文字列__1行__27` | Paid番号 (文字列1行)。J の商談の 6 割で入っている (A では 1 割未満・2026-10-21 実測) | KINTONE_PAID_NUMBER_FIELD | src/infrastructure/kintone/a-deal-reader.ts |
-| `文字列__1行__3` | 登録メールアドレス (原文) | email, registeredEmail, emailRegistered, emailField | src/core/booking/smart-seo-record.ts, src/core/contract-thanks/thanks.ts |
+| `文字列__1行__3` | 登録メールアドレス (原文) | email, registeredEmail, REGISTERED_EMAIL_FIELD, emailRegistered, emailField | src/core/booking/smart-seo-record.ts, src/core/contract-thanks/thanks.ts |
+| `文字列__1行__4` | 現URL（サイト又はSNS） | currentUrl | src/infrastructure/kintone/proposal-deal-reader.ts |
 | `文字列__1行__8` | 検討理由（詳細） (1 行) / 検討理由 (詳細・自由入力)。ドロップダウンでは分からない事情が書かれている | considerDetail, considerReasonDetail, considerationDetailField | src/core/deal-report/fields.ts, src/core/kintone-app6.ts |
-| `文字列__1行__9` | 電話番号 | phone | src/core/booking/smart-seo-record.ts, src/core/kintone-app6.ts |
+| `文字列__1行__9` | 電話番号 / kintone 商談アプリの「電話番号」。core/kintone.ts の parse が読む欄 (phoneRaw) と同じ | phone, KINTONE_CUSTOMER_PHONE_FIELD | src/core/booking/smart-seo-record.ts, src/core/kintone-app6.ts |
 
 ## 管理画面の一覧
 
-追客台帳 (propagate-meet) の画面です。全 52 画面。
+追客台帳 (propagate-meet) の画面です。全 55 画面。
 
 | 画面 | URL |
 |---|---|
@@ -1613,7 +1632,7 @@ GAS から移設しました。kintone アプリ6を読むだけで、書き込�
 | AIデスク | `/admin/appo-rate/ai-desk` |
 | アポ予約 | `/admin/booking` |
 | 契約者デモ提案 | `/admin/booking/demo-proposals` |
-| —（ヒアリングシート送信。2026-11-19 から「制作進行アプリに移りました」の案内だけ） | `/admin/booking/hearing-sheet` |
+| — | `/admin/booking/hearing-sheet` |
 | 調整リンク | `/admin/booking/links` |
 | — | `/admin/booking/links/subweb-reappo` |
 | 打ち合わせ | `/admin/booking/phone` |
@@ -1632,13 +1651,14 @@ GAS から移設しました。kintone アプリ6を読むだけで、書き込�
 | — | `/admin/demo-followups` |
 | 無料デモサイト | `/admin/demo-jobs` |
 | 除外リスト | `/admin/exclusions` |
-| 回答一覧（2026-11-19 から制作進行アプリ `https://seisakushinko2.vercel.app/admin/hearing/answers` へ転送） | `/admin/hearing/answers` |
-| 作り直し（2026-11-19 から制作進行アプリ `https://seisakushinko2.vercel.app/admin/hearing/manage` へ転送。作り直しは「発行（手動）」の欄） | `/admin/hearing/issue` |
-| 管理（2026-11-19 から、レコード番号などを付けて開くと制作進行アプリ `https://seisakushinko2.vercel.app/admin/hearing/manage` へ転送。付けずに開くと案内だけ） | `/admin/hearing/manage` |
-| —（旧URL。`/hearing/view` へ転送） | `/admin/hearing/manage/form` |
+| 回答一覧 | `/admin/hearing/answers` |
+| 作り直し | `/admin/hearing/issue` |
+| 管理 | `/admin/hearing/manage` |
+| — | `/admin/hearing/manage/form` |
 | — | `/admin/inquiries` |
 | — | `/admin/kpi` |
 | 台帳 | `/admin/leads` |
+| — | `/admin/leads/tree` |
 | — | `/admin/lists` |
 | システムログ | `/admin/logs` |
 | — | `/admin/mail-copy` |
@@ -1654,8 +1674,10 @@ GAS から移設しました。kintone アプリ6を読むだけで、書き込�
 | — | `/admin/sales-dashboard` |
 | — | `/admin/sales-payroll` |
 | — | `/admin/sales-payroll/me` |
+| セミナー | `/admin/seminars` |
 | SEO経路別ファネル | `/admin/seo-funnel` |
 | スタッフ | `/admin/staff` |
+| 止まっている案件 | `/admin/stalled-deals` |
 | 既存客クロスセル | `/admin/subweb-cross-sell` |
 | お礼コール | `/admin/thank-you` |
 | — | `/admin/today` |
@@ -1667,16 +1689,17 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | 通知 | どこに出るか | 誰が・いつまでに・何をするか |
 |---|---|---|
 | サブスクAd 結論確認予定日の超過 (18時) | AD_FOLLOW_UP_OVERDUE_SLACK_CHANNEL 既定 #sales-結論確認チャンネル (2026-09-14 まで #sales-アポ結果報告) | 名指しされた担当営業が翌営業日までに結論を取りに行く (or 結論確認予定日を引き直す) |
+| サブスクWEB制作が A (または A を飛ばして J) になった商談で、ヒアリングシートの発行に要る kintone の値 (制作形式・契約プラン・登録メールなど) か契約月が足りない連絡 | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 の「その日の受注の知らせ」の親のスレッド (appo.order_daily_thread) | 名指しされた担当営業が当日中に kintone で足りない値を入れる (J になったときにヒアリングシートの発行が止まらないように) |
 | サブスクWEB制作が A になった商談の御礼メールを Desk に返信案として入れた連絡 (自動では送らない期間) | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中に Desk のリンクを開き、文面と宛先を確かめて送る (送らないと決めたら返信案を消す) |
 | サブスクWEB制作が A になった商談の御礼メールを自動で送れなかった連絡 (値が欠けている / 6 回か 24 時間で送信を諦めた) | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中にお客様へ御礼と今後の流れのメールを手で送る (kintone に値を入れても自動では送り直さない) |
 | 商談結果報告の自動投稿 (受注ステータスの変更ごと) | DEAL_REPORT_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が、投稿のとおりで良ければ何もしない。補足は当日中にスレッドへ書く。他商材が N のままと添えられたら当日中に kintone を更新する |
 | AI が検討理由・アポメモ (受注なら制作形式・プラン・契約月も) を kintone に記入した連絡 (これでいいか) | DEAL_REPORT_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中に kintone を見て、合っていれば何もしない。違っていれば当日中に kintone を直す (返信は読まない。その案件の投稿があるときは、直すと段階 1 の「検討理由を更新」がそのスレッドに付く。連絡をチャンネルに新規で出したときは何も付かない) |
 | 検討理由の手入力の催促 (AI で記入できなかった商談) | DEAL_REPORT_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中に kintone の検討理由・詳細 (オチならオチ理由) を手で入れる |
-| A の商談を自動で J にした連絡 (契約書の締結 + Paid 可決 / 経理の先払い確認) | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中に内容を確かめる。ヒアリングシートの発行の依頼に失敗したと出たら、当日中に kintone で「発行依頼する」を押す |
-| 締結した freeeサインの契約書が A の商談に紐づかない (商談が A でも J でもない / 商談が見つからない / 会社名が読めない / 複数に当たる / 商談より前に締結) | 商談が決まればその商談報告のスレッド、決まらなければ ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中に kintone の受注ステータスを A か J に直す。商談が見つからない・会社名が読めないもの (名指しなし) は、契約書を作った人が当日中に契約書の会社名か kintone のパートナー名を直す |
-| A の商談で営業が動くべき進み具合 (Paid の否決・キャンセル / 契約書は締結したが支払いが揃わない / 支払いは揃ったが契約書が無い) | その商談の商談報告のスレッド。無ければ ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中にお客様へ連絡する (否決なら Desk で開く下書き・Paid の申し込みのお願い・契約書の署名のお願い) |
+| A の商談を自動で J にした連絡 (契約書の締結 + Paid 可決 / 経理の先払い確認) | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 の「その日の受注の知らせ」の親のスレッド (appo.order_daily_thread) | 名指しされた担当営業が当日中に内容を確かめる。ヒアリングシートの発行の依頼に失敗したと出たら、当日中に kintone で「発行依頼する」を押す |
+| 締結した freeeサインの契約書が A の商談に紐づかない (商談が A でも J でもない / 商談が見つからない / 会社名が読めない / 複数に当たる / 商談より前に締結) | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 の「その日の受注の知らせ」の親のスレッド (appo.order_daily_thread。2026-11-13 までは商談報告のスレッドかチャンネル) | 名指しされた担当営業が当日中に kintone の受注ステータスを A か J に直す。商談が見つからない・会社名が読めないもの (名指しなし) は、契約書を作った人が当日中に契約書の会社名か kintone のパートナー名を直す |
+| A の商談で営業が動くべき進み具合 (Paid の否決・キャンセル / 契約書は締結したが支払いが揃わない / 支払いは揃ったが契約書が無い) | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 の「その日の受注の知らせ」の親のスレッド (appo.order_daily_thread。2026-11-13 までは商談報告のスレッド) | 名指しされた担当営業が当日中にお客様へ連絡する (否決なら Desk で開く下書き・Paid の申し込みのお願い・契約書の署名のお願い) |
+| 契約書と支払いが揃ったが御礼メールが未送信なので、ヒアリングシートを止めている知らせ (担当営業を名指し・24 時間後に送ると予告) | ORDER_AUTO_J_SLACK_CHANNEL 既定 #sales-アポ結果報告 の「その日の受注の知らせ」の親のスレッド (appo.order_daily_thread) | 担当営業が、知らせに書いた日時 (待ち始めから 24 時間後) までに Desk の御礼メールの下書きを送るか破棄する。何もしなくてもその日時にヒアリングシートは送られる (御礼より先に届く) |
 | アポ結果速報 (12時/15時/18時/締め) | APPO_RESULT_REPORT_SLACK_CHANNEL 既定 #sales-アポ結果報告 | 名指しされた担当営業が当日中に kintone の受注ステータス (N のまま) を更新する。「他商材が N のまま」で名指しされたら、その商材の受注ステータスも当日中に更新する |
-| ⏳ デモ日程調整メールが 3 日以上送れていません | #新ヒアリングフォーム回答確認ch (回答完了通知のスレッド。台帳に無い 10/7 より前の回答はチャンネルの履歴から探す。それでも無ければチャンネル直下) | 受注担当が当日中に理由の「→」以降 (請求開始月・受注 J・T列・顧客メール) を入れる。入れば次の毎時に自動で送られる |
 | 同一顧客の重複予約 | SLACK_CHANNEL_SALES 既定 | 担当営業が当日中にどちらを残すか決める |
 | 予約の書き込み失敗アラート | SLACK_CHANNEL_SALES 既定 | 担当営業が当日中に管理画面で予約を作り直す |
 | パートナーエントリーの予約リンクの申し込み失敗 (本人の連絡先つき) | BOOKING_LINK_FAILURE_SLACK_CHANNEL (既定 C0BPEK3GQQ1 = 非公開 #sales-partner-entry)。投稿は APPO_FEEDBACK_SLACK_TOKEN のアプリ (automation) で行う。off で停止 | 担当営業が当日中に本人へ連絡し、別の枠で取り直す (理由が「保存処理の失敗」なら開発へ) |
@@ -1686,27 +1709,28 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | 当日アポ速報 (担当メンション) | sales-当日アポ通知 (SAME_DAY_APO_SLACK_CHANNEL。未設定なら出ない) | 名指しされた担当営業がアポ開始までに準備する。出られないならその場で共有し代わりを立てる |
 | サブスクWEB制作の今週の予約枠がゼロ (平日 9時) | #sales-アポ通知アポ設定 (SUBWEB_WEEK_SLOT_ALERT_SLACK_CHANNEL 既定 C08CGQZJW4E) | 名指しされた 4 人 (松岡・福濵・山岡・渡邉) が当日中に、シフトを足すか担当営業をサービスに足すかを決める |
 | 予約お礼コール | #sales-お礼電話用 | 担当営業が当日中にお礼コールを入れて記録する |
-| 架電期限を過ぎても未架電 (福濵さんとコールスタッフを呼ぶ) | SLACK_CHANNEL_CALLSTAFF 既定 #sales-callstaff勤怠 | コールスタッフが通知を見たらその場で、名前の出たお客様へ電話をかけて架電を記録する (福濵さんは未対応が続くときに声をかける) |
-| 稼働報告のスクショが無い (稼働した人を名指し) | CALL_REPORT_SLACK_CHANNEL 既定 #sales-callstaff勤怠 | 名指しされた人が当日中に前日の「稼働報告」スレッドへ SMS の送信先一覧の画面を貼る (休みだったなら出勤カレンダーを直す) |
+| 架電期限を過ぎても未架電 (当日稼働のコールスタッフを呼ぶ) | CV 後架電 = #sales-アポ通知アポ設定 (SLACK_CHANNEL_SALES 既定) / お礼電話 = #sales-お礼電話用 (SLACK_THANKYOU_CALL_CHANNEL 既定)。両方ある顧客は前者に 1 通 | 名指しされたコールスタッフが通知を見たらその場で、名前の出たお客様へ電話をかけて架電を記録する |
+| 稼働報告のスクショが無い (自分の分を貼っていない稼働者を名指し) | CALL_REPORT_SLACK_CHANNEL 既定 #sales-callstaff勤怠 | 名指しされた人が当日中に前日の「稼働報告」スレッドへ SMS の送信先一覧の画面を貼る (休みだったなら出勤カレンダーを直す) |
 | 稼働報告の送信先が架電記録と合わない (貼った人を名指し・多い日は福濵さんも) | CALL_REPORT_SLACK_CHANNEL 既定 #sales-callstaff勤怠 (稼働報告スレッドへの照合返信の末尾) | 名指しされた人が当日中に、返信に並んだ番号を確かめ、かけた相手なら Meet に架電記録を付ける。かけていない・打ち間違いなどの事情はスレッドで答える |
 | 稼働報告の読み取り 0 件 (貼った人を名指し) | CALL_REPORT_SLACK_CHANNEL 既定 #sales-callstaff勤怠 (架電報告スレッドへの照合返信の末尾) | 名指しされた人が当日中に、SMS アプリの「送った相手の一覧」で番号が見える画面を同じスレッドに貼り直す |
-| CV 自動返信メールの送信エラー / 不達 (コールスタッフを名指し) | SLACK_CHANNEL_CV_MAIL_ERROR (未設定なら SLACK_CHANNEL_CALLSTAFF 既定 #sales-callstaff勤怠。暫定: 発注者と相談して確定) | コールスタッフが当日中に、お客様へ電話で正しいメールアドレスを確認し、/admin/cvr の行で直して再送する |
+| CV 自動返信メールの送信エラー / 不達 (コールスタッフを名指し) | SLACK_CHANNEL_CV_MAIL_ERROR (未設定なら SLACK_CHANNEL_SALES 既定 #sales-アポ通知アポ設定。2026-11-20 福濵さん依頼で勤怠チャンネルから移した) | コールスタッフが当日中に、お客様へ電話で正しいメールアドレスを確認し、/admin/cvr の行で直して再送する |
 | 予約の棄却 | #sales-アポ通知アポ設定 (SLACK_CHANNEL_SALES 既定) | 担当営業が当日中に管理画面で予約を作り直す |
 | 新しいお問い合わせ | #sales-アポ通知アポ設定 (SLACK_CHANNEL_SALES 既定) | 架電担当が即架電する (マニュアル『即架電徹底＆直近CVがついた順番から架電』) |
 | 新しいお問い合わせ (FDE / AIデスク) | #aiデスク-アポ通知 (CV_NOTIFY_CHANNEL_FDE 既定 C0BU2JLV75Y) | FDE 担当が即架電する (既定チャンネルの cv.inquiry と同じ運用) |
 | デモアポ日が未設定 | DEMO_APO_ALERT_SLACK_CHANNEL 既定 #sales-デモアポ日設定 | 担当営業が当日中にデモ提案の日程を出す |
-| デモ提案リンクの空き枠が 0 | DEMO_INVITE_ALERT_SLACK_CHANNEL → SLACK_CHANNEL_SALES | 担当営業が当日中に 14 日以内のシフトを入れる |
 | デモ商談の日程が kintone と食い違う / デモ動線の取り違え | #sales-アポ通知アポ設定 (SLACK_CHANNEL_SALES 既定) | 担当営業が当日中にデモ動線へ乗せ直す (当日リスケの予防) |
 | Meet 文字起こしムーバーの異常 | ほかのエラーと同じ (notifyError。SLACK_ERROR_CHANNEL 既定 #automation-アポ日程設定・既定のメンションつき) | エンジニアが当日中に対処する (運び手の cron を確かめる・書込権の付与、または /admin/staff で「営業以外」にする) |
 | 🚨 未処理エラー検知 (システム全般) | SLACK_ERROR_CHANNEL 既定 #automation-アポ日程設定 | エンジニアが当日中に原因を特定する |
-| 【要確認】(回答後の下流処理の不整合。2026-11-19 から制作進行アプリが出す) | #新ヒアリングフォーム回答確認ch | 運用担当が当日中に制作進行アプリの案件を直す |
-| 🚨 未処理エラー検知 (ヒアリングシート発行。2026-11-19 から制作進行アプリが出す) | #ヒアリングフォーム送信 | 担当営業が当日中に、知らせの「詳細」から制作進行アプリの「ヒアリングの管理」を開き、該当の案件の「招待を送る」を押す (営業に手が無い原因は engineer 側へ回す) |
-| ⚠️ 要確認 (発行済み・重複検出など。2026-11-19 から制作進行アプリが出す) | #ヒアリングフォーム送信 | 担当営業が当日中に既存URLを顧客へ渡す (既に送信済みのケースは 2026-08-26 から呼ばない) |
-| 以下漏れ案件 (毎朝 8:00。2026-11-19 から制作進行アプリが出す) | #新ヒアリングフォーム回答確認ch | 運用担当が当日中に該当案件を片付ける |
-| ⚠️ 回答から 1 時間半たっても、デモ日程調整メールが送られていません (2026-11-19 から制作進行アプリが出す) | #新ヒアリングフォーム回答確認ch (回答完了通知のスレッド) | 担当営業が当日中に顧客へ手で日程を案内するか、エンジニアに再送を依頼する |
-| 制作進行に転記されていない案件です (2026-11-19 から制作進行アプリが出す) | #新ヒアリングフォーム回答確認ch | 運用担当が当日中に、制作進行アプリにその案件を作る (制作進行アプリの「ヒアリングの管理」の要対応「制作進行アプリにこの案件ができているか確認してください」の手順) |
+| 【要確認】(回答後の下流処理の不整合) | #新ヒアリングフォーム回答確認ch (固定) | 運用担当が当日中に制作進行シートを直す |
+| 🙋 お客様がヒアリングの送信画面でデモの日程の変更を希望しました | セールス再アポ通知チャンネル (予約の変更通知と同じ BOOKING_CHANGE_NOTICE_SLACK_CHANNEL。営業が取っていた予約の担当、無ければ受注担当の Slack ID でメンション) | 担当営業が当日中にお客様へ希望の日程を確認して日程を直す。新しく予約したときは、営業が別に入れていた予定を当日中に消す |
+| 🚨 未処理エラー検知 (ヒアリングシート発行) | #ヒアリングフォーム送信 (HEARING_NOTIFY_CHANNEL 既定) | 担当営業が当日中に管理画面から該当行の「メールを送る」を押す (営業に手が無い原因は engineer 側へ回す) |
+| ⚠️ 要確認 (発行済み・重複検出など) | #ヒアリングフォーム送信 (HEARING_NOTIFY_CHANNEL 既定) | 担当営業が当日中に既存URLを顧客へ渡す (送信済みのケースは呼ばない: 今回送った分は 2026-08-26 から、前に送ってある分は 2026-11-19 から。手動発行の経路も同じ) |
+| 以下漏れ案件 | #新ヒアリングフォーム回答確認ch (固定) | 運用担当が当日中に該当案件を片付ける |
+| ⚠️【要対応】回答から 1 時間半たっても、デモ日程調整メールが送られていません | #新ヒアリングフォーム回答確認ch (回答完了通知のスレッド) | 担当営業が当日中に顧客へ手で日程を案内するか、エンジニアに再送を依頼する |
+| 制作進行に転記されていない案件です | #新ヒアリングフォーム回答確認ch (固定) | 運用担当が当日中に制作進行へ行を作る |
 | アポ録画メモを自動で埋められませんでした (無料デモ流用) | SLACK_ERROR_CHANNEL 既定 #automation-アポ日程設定 | 渡邉が翌営業日までに、制作進行シートの行 (J 転記) と商談の文字起こしの有無を確かめて AE列 を埋める |
-| ヒアリング状況通知 (送付済み・未回答が7日以上 など。平日の朝 9:45 以降の回。2026-11-19 から制作進行アプリが出す) | #ヒアリングフォーム送信 | 担当営業が当日中に顧客へ催促する |
+| 契約後、ヒアリングで止まっている案件のまとめ | HEARING_STALL_SLACK_CHANNEL 既定 #sales-デモアポ日設定 (鈴木さん名指し) | 鈴木さんが当日中に担当営業へ声をかける (発行依頼を押す・電話で確認)。「催促が止まっている」が出たら開発へ連絡 |
+| ヒアリング状況通知 (送付済み・未回答が7日以上 など) | HEARING_STATUS_ALERT_SLACK_CHANNEL 既定 #ヒアリングフォーム送信 | 担当営業が当日中に顧客へ催促する |
 | 集客エージェントの問い合わせを遅れて取り込んだ | #sales-アポ通知アポ設定 (AGENT_FORM_ALERT_SLACK_CHANNEL > CV_NOTIFY_SLACK_CHANNEL 既定) | 架電担当が /admin/cvr で当該顧客に即架電する (問い合わせから時間が経っているので当日中) |
 | 新しいお問い合わせ (Chatwork広告経由) | #サブad-アポ通知 (CHATWORK_LEAD_SLACK_WEBHOOK_URL の incoming-webhook。無ければ bot で CHATWORK_LEAD_NOTIFY_CHANNEL 既定 C0B7AQQD1AA) | 架電担当が即架電する (他の『新しいお問い合わせ』と同じ運用・当日中) |
 | Chatwork広告リードの写しが古い・読めない / 戻った | #サブad-アポ通知 (新しいお問い合わせ (Chatwork広告経由) と同じ投稿先) | 見た人が大林へ知らせ、大林が当日中に写しシートの「状態」B1 を見て、赤坂さんのアカウントの写しの GAS を動かし直す (止まっている間は Chatwork 広告のリードが鳴らない) |
@@ -1715,6 +1739,7 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | 止まったメールの検知 | ALERT_SLACK_CHANNEL (未設定) → 従来チャンネル | 渡邉が翌営業日までに、送る相手が来ていないのか・取り込みや検知が壊れているのかを確かめる |
 | 事前動画のクリックが 0 のまま | ALERT_SLACK_CHANNEL (未設定) → SLACK_ERROR_CHANNEL | エンジニアが当日中に計測経路を確認する |
 | パートナーエントリーの追跡 (予約できたか / 1 時間たっても未予約か) | PARTNER_ENTRY_SLACK_CHANNEL (既定 C0BPEK3GQQ1 = 非公開 #sales-partner-entry)。投稿は APPO_FEEDBACK_SLACK_TOKEN のアプリ (automation) で行う。off で停止 | 未予約の通知を見た担当営業が当日中に本人へ連絡し、日程を取り直す。返信の方は見るだけ |
+| 【営業報酬】自動締めの予告・締めた・締めなかった | SLACK_CHANNEL_PAYROLL (未設定なら自動締めは何もしない) | 管理者が予告の日 (第 3 営業日) のうちに『締めを止める問題』を解消する。締めなかった通知が出たら次の営業日 10:00 までに解消する |
 | スマS自動作成の重複・取消・未入力・上限停止 | SMART_SEO_NOTIFY_CHANNEL（既定なし・初期OFF） | 実際のデモ予約担当が当日中に既存番号・提案状況を確認する。取消は設定した管理者も確認、件数超過は管理者が候補一覧を確認する |
 | 👤 初めてログインした人を台帳に追加しました | SLACK_ERROR_CHANNEL 既定 #automation-アポ日程設定 | /admin/staff で当日中に確認する。営業なら「営業にする」を押す (押すまで Meet 成果物の移動対象にならない)。営業でなければそのままでよい |
 | 【結論確認 超過案件アラート】 (サブスクWEB・A〜D) | #sales-結論確認チャンネル (C0B7X1Y583C・コードに持つ) | 名指しされた担当営業が当日中に結論を取りに行く (or 結論確認日を引き直す) |
@@ -1732,12 +1757,11 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | `/api/cron/appo-result-report?slot=18` | 毎日 18:00 (JST) | `0 9 * * *` |
 | `/api/cron/appo-result-report?slot=eod` | 毎日 22:00 (JST) | `0 13 * * *` |
 | `/api/cron/appointment-count-summary` | 毎日 08:00 (JST) | `0 23 * * *` |
-| `/api/cron/booking-close-rate-priority` | 0 0 1 * * | `0 0 1 * *` |
+| `/api/cron/booking-bounce-repeat` | 毎日 10 分おき | `*/10 * * * *` |
+| `/api/cron/booking-close-rate-priority` | 毎日 09:00 (JST) | `0 0 * * *` |
 | `/api/cron/booking-reminders?kind=after_appointment` | 1 時間おき | `5 * * * *` |
 | `/api/cron/booking-reminders?kind=day_before` | 毎日 10 分おき | `*/10 * * * *` |
-| `/api/cron/booking-reminders?kind=morning_of` | 毎日 09:00 (JST) | `0 0 * * *` |
-| `/api/cron/booking-reminders?kind=morning_of&retry=1` | 毎日 09:13 (JST) | `13 0 * * *` |
-| `/api/cron/booking-reminders?kind=morning_of&retry=2` | 毎日 09:33 (JST) | `33 0 * * *` |
+| `/api/cron/booking-reminders?kind=morning_of` | 毎日 07:00〜09:00 10 分おき | `*/10 22,23,0 * * *` |
 | `/api/cron/booking-reminders?kind=one_hour_before` | 毎日 10 分おき | `*/10 * * * *` |
 | `/api/cron/call-count-sheet` | 5 0-12 * * * | `5 0-12 * * *` |
 | `/api/cron/call-count-summary` | 毎日 09:00〜21:00 30 分おき | `*/30 0-12 * * *` |
@@ -1746,7 +1770,7 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | `/api/cron/call-staff-offday` | 毎日 09:00 (JST) | `0 0 * * *` |
 | `/api/cron/chatwork-lead-notify` | 毎日 5 分おき | `*/5 * * * *` |
 | `/api/cron/daily-summary` | 毎日 08:30 (JST) | `30 23 * * *` |
-| `/api/cron/deal-milestone-dates` | 毎日 5 分おき | `*/5 * * * *` |
+| `/api/cron/deal-milestone-dates` | 1,16,31,46 * * * * | `1,16,31,46 * * * *` |
 | `/api/cron/demo-apo-alert` | 平日 09:00 (JST) | `0 0 * * 1-5` |
 | `/api/cron/demo-calendar-brief` | 1 時間おき | `25 * * * *` |
 | `/api/cron/demo-ended-progress` | 毎日 10 分おき | `*/10 * * * *` |
@@ -1757,28 +1781,30 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | `/api/cron/detect-duplicate-sends` | 1 時間おき | `25 * * * *` |
 | `/api/cron/detect-stopped-mails` | 毎日 09:30 (JST) | `30 0 * * *` |
 | `/api/cron/enqueue-cadence` | 毎日 07:30 (JST) | `30 22 * * *` |
+| `/api/cron/first-draft-survey-resend` | 0 1-8 * * * | `0 1-8 * * *` |
 | `/api/cron/free-demo-reuse-dossier` | 1 時間おき | `50 * * * *` |
 | `/api/cron/free-demo-reuse-dossier-jobs` | 2-57/5 * * * * | `2-57/5 * * * *` |
 | `/api/cron/freee-sign-documents` | 4,19,34,49 * * * * | `4,19,34,49 * * * *` |
 | `/api/cron/generate-lists` | 毎日 07:00 (JST) | `0 22 * * *` |
-| `/api/cron/hearing-answer-labels` (propagate-meet では 2026-11-19 から停止) | 制作進行アプリの `/api/jobs/hearing-answer-labels`。毎日 04:20 (JST) | `20 19 * * *` |
-| `/api/cron/hearing-dossier` (propagate-meet では 2026-11-19 から停止) | 制作進行アプリの `/api/jobs/hearing-dossier`。1 時間おき | `20 * * * *` |
-| `/api/cron/hearing-drive-mirror` (propagate-meet では 2026-11-19 から停止) | 制作進行アプリの `/api/jobs/hearing-drive-mirror`。1 時間おき | `0 * * * *` |
-| `/api/cron/hearing-issue` (propagate-meet では 2026-11-19 から停止) | 制作進行アプリの `/api/jobs/hearing-issue`。15 分おきに呼ばれ、動くのは 07:00〜22:59 (JST)。19 時台の最初の回に日次レポート。発行エラーの知らせ以外のヒアリングの知らせ (回答のあとのメール送信確認・招待メールが送れていない知らせ・平日朝の状況通知・月水のまとめ・金曜の週次まとめ) も同じ回が出す | `*/15 * * * *` |
-| `/api/cron/hearing-leak-check` (propagate-meet では 2026-11-19 から停止) | 制作進行アプリの `/api/jobs/hearing-leak-check`。毎日 08:00 (JST) | `0 23 * * *` |
-| `/api/cron/hearing-mail-check` (propagate-meet では 2026-11-19 から停止) | 単独の処理は無い。制作進行アプリの `/api/jobs/hearing-issue` の回 (15 分おき) が行う | — |
-| `/api/cron/hearing-mail-retry` (propagate-meet では 2026-11-19 から停止) | 単独の処理は無い。招待メールは制作進行アプリの送信の回 `/api/jobs/outbound-dispatch` (10 分おき) が送る | `4,14,24,34,44,54 * * * *` |
-| `/api/cron/hearing-pa-delivery` (propagate-meet では 2026-11-19 から停止) | 制作進行アプリの `/api/jobs/hearing-pa-delivery`。5 分おき | `*/5 * * * *` |
-| `/api/cron/hearing-reminder` (propagate-meet では 2026-11-19 から停止) | 単独の処理は無い。制作進行アプリの `/api/jobs/hearing-facts-sync` (15 分おき) が火・木の 11 時台 (JST・営業日) に送る相手を決め、送信の回 `/api/jobs/outbound-dispatch` (10 分おき) が送る | `*/15 * * * *` |
-| `/api/cron/hearing-retransfer` (propagate-meet では 2026-11-19 から停止) | 制作進行アプリの `/api/jobs/hearing-retransfer`。15 分おき | `*/15 * * * *` |
-| `/api/cron/hearing-sheet-queued` (propagate-meet では 2026-11-19 から停止) | 無くなった (propagate-meet の画面から依頼して、発行を待って送る処理) | — |
-| `/api/cron/hearing-status-alert` (propagate-meet では 2026-11-19 から停止) | 単独の処理は無い。制作進行アプリの `/api/jobs/hearing-issue` の回のうち、平日 09:45〜10:44 (JST) の最初の回が出す | — |
+| `/api/cron/hearing-answer-labels` | 毎日 04:20 (JST) | `20 19 * * *` |
+| `/api/cron/hearing-dossier` | 1 時間おき | `20 * * * *` |
+| `/api/cron/hearing-drive-mirror` | 1 時間おき | `0 * * * *` |
+| `/api/cron/hearing-issue` | 毎日 07:00〜22:00 15 分おき | `*/15 0-13,22,23 * * *` |
+| `/api/cron/hearing-leak-check` | 毎日 08:00 (JST) | `0 23 * * *` |
+| `/api/cron/hearing-mail-check` | 毎日 15 分おき | `*/15 * * * *` |
+| `/api/cron/hearing-mail-check-weekly` | 毎週金曜 09:00 (JST) | `0 0 * * 5` |
+| `/api/cron/hearing-mail-retry` | 毎日 15 分おき | `*/15 * * * *` |
+| `/api/cron/hearing-pa-delivery` | 毎日 5 分おき | `*/5 * * * *` |
+| `/api/cron/hearing-reminder` | 7,17,27,37,47,57 2-4 * * 2,4 | `7,17,27,37,47,57 2-4 * * 2,4` |
+| `/api/cron/hearing-retransfer` | 毎日 15 分おき | `*/15 * * * *` |
+| `/api/cron/hearing-sheet-queued` | 毎日 10 分おき | `*/10 * * * *` |
+| `/api/cron/hearing-status-alert` | 平日 09:50 (JST) | `50 0 * * 1-5` |
 | `/api/cron/inquiry-autoreply` | 毎日 5 分おき | `*/5 * * * *` |
 | `/api/cron/judge-subweb-cross-sell` | 毎日 06:50 (JST) | `50 21 * * *` |
 | `/api/cron/meet-artifact-mover` | 毎日 5 分おき | `*/5 * * * *` |
-| `/api/cron/meet-early-exit-alert` | 毎日 5 分おき | `*/5 23,0-13 * * *` |
+| `/api/cron/meet-early-exit-alert` | 毎日 08:00〜22:00 5 分おき | `*/5 23,0-13 * * *` |
 | `/api/cron/meet-event-subscriptions` | 17 */6 * * * | `17 */6 * * *` |
-| `/api/cron/meet-no-show-alert` | 毎日 5 分おき | `*/5 23,0-13 * * *` |
+| `/api/cron/meet-no-show-alert` | 毎日 08:00〜22:00 5 分おき | `*/5 23,0-13 * * *` |
 | `/api/cron/meet-no-show-deferred-post` | 毎日 09:00 (JST) | `0 0 * * *` |
 | `/api/cron/monitor-video-clicks` | 毎日 17:00 (JST) | `0 8 * * *` |
 | `/api/cron/monthly-reappo-blast` | 0 1 20 * * | `0 1 20 * *` |
@@ -1786,12 +1812,15 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | `/api/cron/order-auto-j` | 9,24,39,54 * * * * | `9,24,39,54 * * * *` |
 | `/api/cron/paid-notices` | 4,19,34,49 * * * * | `4,19,34,49 * * * *` |
 | `/api/cron/partner-entry-followup` | 毎日 10 分おき | `*/10 * * * *` |
+| `/api/cron/partner-hearing-sync` | 毎日 15 分おき | `*/15 * * * *` |
 | `/api/cron/partner-needs-sync` | 毎日 15 分おき | `*/15 * * * *` |
+| `/api/cron/payroll-close` | 毎日 10:00 (JST) | `0 1 * * *` |
 | `/api/cron/payroll-reconcile` | 毎日 08:00 (JST) | `0 23 * * *` |
 | `/api/cron/poll-mailbox` | 1 時間おき | `0 * * * *` |
 | `/api/cron/post-meeting-mail` | 毎日 10 分おき | `*/10 * * * *` |
 | `/api/cron/process-bulk-queue` | 毎日 3 分おき | `*/3 * * * *` |
 | `/api/cron/process-mail-queue` | 0 0-9 * * * | `0 0-9 * * *` |
+| `/api/cron/proposal-demo-invites` | 17 0-11 * * * | `17 0-11 * * *` |
 | `/api/cron/ps-phone-reminders` | 毎日 10 分おき | `*/10 * * * *` |
 | `/api/cron/purge-app-logs` | 毎日 04:30 (JST) | `30 19 * * *` |
 | `/api/cron/reconcile-bcd-reengaged` | 毎日 07:50 (JST) | `50 22 * * *` |
@@ -1803,6 +1832,7 @@ Slack に流れる通知のうち、**誰かが期限内に動く必要がある
 | `/api/cron/reset-stale-demo-jobs` | 毎日 30 分おき | `*/30 * * * *` |
 | `/api/cron/retired-owner-handover` | 1 時間おき | `7 * * * *` |
 | `/api/cron/retry-kintone-sales-owner` | 毎日 15 分おき | `*/15 * * * *` |
+| `/api/cron/seminar-reminders` | 毎日 10 分おき | `*/10 * * * *` |
 | `/api/cron/smart-seo-catchup` | 毎日 15 分おき | `*/15 * * * *` |
 | `/api/cron/snapshot-deal-status` | 毎日 06:40 (JST) | `40 21 * * *` |
 | `/api/cron/staff-slack-link` | 毎日 09:30 (JST) | `30 0 * * *` |
